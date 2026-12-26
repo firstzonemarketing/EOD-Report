@@ -1,10 +1,15 @@
 import {Data, User} from './schema';
+import {previewCall} from './preview';
 
 const api = (process.env.NEXT_PUBLIC_API_BASE_URL || '/api').replace(/\/$/, '');
+export const staticPreview = process.env.NEXT_PUBLIC_STATIC_PREVIEW === 'true';
 export const unit = 'minutes';
 let csrfToken = '';
 
 export async function request(path: string, method = 'GET', body?: Record<string, unknown> | FormData) {
+  if (staticPreview) {
+    throw new Error('Backend attachments and server API requests are unavailable in static GitHub Pages preview.');
+  }
   if (method !== 'GET' && !csrfToken) {
     csrfToken = (await request('/csrf')).token;
   }
@@ -38,6 +43,9 @@ export async function request(path: string, method = 'GET', body?: Record<string
 }
 
 export async function call(action: string, params: Record<string, unknown> = {}) {
+  if (staticPreview) {
+    return previewCall(action, params);
+  }
   switch (action) {
     case 'login':
     case 'password':

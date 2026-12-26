@@ -1,7 +1,7 @@
-﻿'use client';
+'use client';
 
 import {useEffect, useState} from 'react';
-import {fileUrl, filesPath, request} from '@/lib/client';
+import {fileUrl, filesPath, request, staticPreview} from '@/lib/client';
 import {Button} from './ui/primitives';
 
 type Attachment = {id: string; name: string; mime: string; size: number};
@@ -9,11 +9,12 @@ const accepted = '.jpg,.jpeg,.png,.gif,.webp,.mp4,.webm,.pdf';
 
 export default function Attachments({module, id, editable}: {module: string; id: string; editable: boolean}) {
   const [files, setFiles] = useState<Attachment[]>([]);
-  const [busy, setBusy] = useState(true);
+  const [busy, setBusy] = useState(!staticPreview);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const path = filesPath(module, id);
   useEffect(() => {
+    if (staticPreview) return;
     let active = true;
     request(path).then(result => {
       if (active) setFiles(result.data);
@@ -52,7 +53,8 @@ export default function Attachments({module, id, editable}: {module: string; id:
 
   return <section className="drawer-actions">
     <h3>Attachments</h3>
-    {editable && <label>Upload image, video or PDF<input type="file" accept={accepted} disabled={busy} onChange={event => {
+    {staticPreview && <small className="muted">File uploads require the Laravel PHP backend (unavailable on static GitHub Pages).</small>}
+    {!staticPreview && editable && <label>Upload image, video or PDF<input type="file" accept={accepted} disabled={busy} onChange={event => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = '';
       if (file) void change(file);
