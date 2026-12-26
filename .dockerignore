@@ -1,0 +1,17 @@
+.git
+.env*
+!.env.example
+node_modules
+.next
+out
+.local-db
+.composer-cache
+backend/vendor
+backend/.env*
+!backend/.env.example
+backend/storage/logs/*
+!backend/storage/logs/.gitignore
+backend/storage/app/private/attachments/*
+!backend/storage/app/private/.gitignore
+*.tsbuildinfo
+.creator-backend-rollback.zip
