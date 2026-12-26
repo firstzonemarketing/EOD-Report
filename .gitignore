@@ -1,0 +1,11 @@
+node_modules
+.next
+.env*
+!.env.example
+*.tsbuildinfo
+/.local-db/
+/.composer-cache/
+/out/
+/backend/vendor/
+/.creator-backend-rollback.zip
+/backend/database/database.sqlite
