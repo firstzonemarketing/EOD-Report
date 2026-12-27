@@ -71,15 +71,15 @@ async function main() {
 
   const temporary = await create(employee, 'eod', {reporting_date: '2026-11-29'});
   await write(employee, 'eod/'+temporary, 'DELETE');
-  const eod = await create(employee, 'eod', {reporting_date: '2026-11-30', project_lookup: project, daily_summary: 'Finished workflow'});
-  await write(employee, 'eod/'+eod, 'PATCH', {record: {challenges_and_blockers: 'None'}});
+  const eod = await create(employee, 'eod', {reporting_date: '2026-11-30', project_lookup: project});
+  await write(employee, 'eod/'+eod, 'PATCH', {record: {reporting_date: '2026-11-30'}});
   await write(employee, 'eod/'+eod, 'PATCH', {transition: 'submit'}, 422);
-  const details = {eod_submission: eod, project, task_name: 'Report implementation', start_time: '09:00', end_time: '10:00', task_status: 'Completed'};
+  const details = {eod_submission: eod, project, task_name: 'Report implementation', duration: 60, task_status: 'Completed'};
   const activity = await create(employee, 'activities', details);
-  const tempActivity = await create(employee, 'activities', {...details, start_time: '10:30', end_time: '11:30'});
+  const tempActivity = await create(employee, 'activities', {...details, duration: 150});
   await write(employee, 'activities/'+tempActivity, 'DELETE');
-  await write(employee, 'activities', 'POST', {record: {...details, start_time: '09:30'}}, 409);
-  await write(employee, 'activities/'+activity, 'PATCH', {record: {end_time: '10:30'}});
+  await write(employee, 'activities', 'POST', {record: {...details, duration: 0}}, 422);
+  await write(employee, 'activities/'+activity, 'PATCH', {record: {duration: 90}});
   await write(employee, 'eod/'+eod, 'DELETE', undefined, 409);
   await write(admin, 'employees/'+person, 'DELETE', undefined, 409);
   await write(admin, 'projects/'+project, 'DELETE', undefined, 409);

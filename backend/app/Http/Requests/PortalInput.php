@@ -30,14 +30,13 @@ class PortalInput
             ],
             'eod' => [
                 'employee_name' => "sometimes|required|$id", 'project_lookup' => "nullable|$id",
-                'reporting_date' => "$required|date_format:Y-m-d", 'daily_summary' => $long,
-                'challenges_and_blockers' => $long, 'support_required' => $long, 'plan_for_tomorrow' => $long,
+                'reporting_date' => "$required|date_format:Y-m-d",
             ],
             'activities' => [
                 'eod_submission' => "$required|$id", 'project' => "$required|$id",
                 'task_name' => "$required|string|max:255", 'activity_description' => $long,
                 'activity_type' => Rule::in(['Training', 'Support', 'Meeting', 'Documentation', 'Development', 'Research', 'Testing', 'Other']),
-                'start_time' => "$required|date_format:H:i,H:i:s", 'end_time' => "$required|date_format:H:i,H:i:s",
+                'duration' => "$required|numeric|gt:0|max:1440",
                 'priority' => Rule::in(['High', 'Low', 'Medium']),
                 'task_status' => Rule::in(['Not Started', 'In Progress', 'Completed', 'Blocked']),
                 'completion_percentage' => 'nullable|numeric|min:0|max:100',

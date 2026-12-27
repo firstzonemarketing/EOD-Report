@@ -220,6 +220,19 @@ export async function previewCall(action: string, params: Record<string, unknown
     const id = params.id ? String(params.id) : '';
     const record = (params.record || {}) as Record<string, any>;
 
+    function applyTasks(day:string) {
+      if (m !== 'eod' || !Array.isArray(params.tasks)) return;
+      const tasks = params.tasks.map((t,index)=>{
+        const old = data.activities.find(a=>a.ID===t.id && lookupId(a.eod_submission)===day);
+        return {task_status:'Completed',completion_percentage:100,activity_type:'Other',
+          billable_status:'Non-Billable',...old,ID:old?.ID??'task-'+Date.now()+'-'+index,
+          eod_submission:day,project:t.project,task_name:t.task_name,activity_description:t.activity_description,duration:t.duration};
+      });
+      data.activities = [...tasks,...data.activities.filter(a=>lookupId(a.eod_submission)!==day)];
+      if (params.submit) data.eod = data.eod.map(e=>e.ID===day?{...e,approval_status:'Submitted'}:e);
+      data = recalculateEods(data);
+    }
+
     if (op === 'delete') {
       data = {...data, [m]: data[m].filter(r => r.ID !== id)};
       if (m === 'activities') data = recalculateEods(data);
@@ -251,6 +264,7 @@ export async function previewCall(action: string, params: Record<string, unknown
         delete created.Password;
       }
       data = {...data, [m]: [created, ...data[m]]};
+      applyTasks(nextId);
       if (m === 'activities') data = recalculateEods(data);
       writeData(data);
       return {success: true, data: created};
@@ -266,6 +280,7 @@ export async function previewCall(action: string, params: Record<string, unknown
           return updated;
         }),
       };
+      applyTasks(id);
       if (m === 'activities') data = recalculateEods(data);
       writeData(data);
       return {success: true};

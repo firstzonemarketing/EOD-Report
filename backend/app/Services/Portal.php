@@ -187,7 +187,7 @@ class Portal
         return $code;
     }
 
-    public function mutate(array $actor, string $module, ?string $id, string $method, array $input): string
+    public function mutate(array $actor, string $module, ?string $id, string $method, array $input, bool $batch = false): string
     {
         abort_unless(in_array($module, ['employees', 'projects', 'eod', 'activities', 'weekly'], true), 405, 'Module is read-only.');
         if (in_array($module, ['employees', 'projects'], true)) {
@@ -205,7 +205,7 @@ class Portal
         }
         if ($method === 'DELETE') {
             $this->remove($module, $old);
-            if ($parent) {
+            if ($parent && ! $batch) {
                 $this->recount($parent);
             }
 
@@ -286,14 +286,8 @@ class Portal
                 $this->own($actor, $parent->owner);
                 $this->unlocked($parent->owner, $parent->record_date, $parent->payload);
                 $this->assigned(self::lookup($row['project']), $parent->owner);
-                $start = $this->minutes($row['start_time']);
-                $end = $this->minutes($row['end_time']);
-                abort_if($end <= $start, 422, 'End time must be after start time.');
-                foreach ($this->records('activities')->where('parent_id', $eodId)->where('external_id', '!=', $id)->get() as $activity) {
-                    $entry = $activity->payload;
-                    abort_if($start < $this->minutes($entry['end_time']) && $end > $this->minutes($entry['start_time']), 409, 'Activity overlaps existing activity.');
-                }
-                $row['duration'] = $end - $start;
+                $row['duration'] = self::duration($row);
+                unset($row['start_time'], $row['end_time']);
                 break;
         }
 
@@ -301,7 +295,10 @@ class Portal
         if ($module === 'eod' && ! $old) {
             $this->write($module, $id, $row + ['eod_id' => $saved->id]);
         }
-        if ($parent) {
+        if ($module === 'eod' && array_key_exists('tasks', $input)) {
+            $this->saveTasks($actor, $id, $input);
+        }
+        if ($parent && ! $batch) {
             $this->recount($parent);
         }
 
@@ -336,20 +333,62 @@ class Portal
         $record->delete();
     }
 
-    public function minutes(string $time): float
+    public static function minutes(string $time): float
     {
         [$h, $m, $s] = array_pad(explode(':', $time), 3, 0);
 
         return (int) $h * 60 + (int) $m + (int) $s / 60;
     }
 
+    private static function duration(array $row): float
+    {
+        return isset($row['duration']) ? (float) $row['duration']
+            : max(0, self::minutes($row['end_time']) - self::minutes($row['start_time']));
+    }
+
+    private function saveTasks(array $actor, string $day, array $input): void
+    {
+        $data = validator($input, [
+            'tasks' => 'required|array|list|min:1',
+            'tasks.*' => 'array:id,project,task_name,activity_description,duration',
+            'tasks.*.id' => 'sometimes|required|string|distinct:strict',
+            'tasks.*.task_name' => 'required|string|max:255',
+            'tasks.*.activity_description' => 'nullable|string|max:16000',
+            'tasks.*.project' => 'required|string',
+            'tasks.*.duration' => 'required|numeric|gt:0|max:1440',
+            'removed' => 'sometimes|array|list',
+            'removed.*' => 'required|string|distinct:strict',
+            'submit' => 'sometimes|boolean',
+        ])->validate();
+        $existing = $this->records('activities')->where('parent_id', $day)->pluck('external_id')->all();
+        $expected = array_merge(array_column($data['tasks'], 'id'), $data['removed'] ?? []);
+        sort($existing);
+        sort($expected);
+        abort_if($existing !== $expected, 409, 'Tasks changed. Refresh the day and try again.');
+        foreach ($data['removed'] ?? [] as $id) {
+            $this->mutate($actor, 'activities', $id, 'DELETE', [], true);
+        }
+        foreach ($data['tasks'] as $task) {
+            $id = $task['id'] ?? null;
+            unset($task['id']);
+            $task['eod_submission'] = $day;
+            if (! $id) {
+                $task += ['task_status' => 'Completed', 'completion_percentage' => 100,
+                    'activity_type' => 'Other', 'billable_status' => 'Non-Billable', 'priority' => 'Medium'];
+            }
+            $this->mutate($actor, 'activities', $id, $id ? 'PATCH' : 'POST', ['record' => $task], true);
+        }
+        $this->recount($this->record('eod', $day));
+        if ($data['submit'] ?? false) {
+            $this->mutate($actor, 'eod', $day, 'PATCH', ['transition' => 'submit']);
+        }
+    }
+
     public function recount(PortalRecord $eod): void
     {
-        $minutes = $this->records('activities')->where('parent_id', $eod->external_id)->get()->sum(function (PortalRecord $activity) {
-            $row = $activity->payload;
-
-            return max(0, $this->minutes($row['end_time']) - $this->minutes($row['start_time']));
-        });
+        $minutes = $this->records('activities')->where('parent_id', $eod->external_id)->get()
+            ->sum(fn ($activity) => self::duration($activity->payload));
+        abort_if(round($minutes, 8) > 1440, 422, 'Daily hours cannot exceed 24.');
         $this->write('eod', $eod->external_id, array_replace($eod->payload, ['total_working_hours' => round($minutes / 60, 2)]));
     }
 
@@ -392,7 +431,7 @@ class Portal
             $minutes = 0;
             foreach ($activities as $activity) {
                 $entry = $activity->payload;
-                $duration = $this->minutes($entry['end_time']) - $this->minutes($entry['start_time']);
+                $duration = self::duration($entry);
                 abort_if($duration <= 0, 409, 'Invalid activity time.');
                 $minutes += $duration;
                 $label = $projects->get($activity->project_id)?->payload['project_name'] ?? 'Unassigned';
@@ -406,10 +445,10 @@ class Portal
                 'Weekly_Status' => $event ?? 'Pending Approval', 'Is_Locked' => true,
                 'Submitted_On' => now()->toISOString(), 'Total_Working_Hours' => round($minutes / 60, 2),
                 'Completed_Tasks' => $completed, 'Pending_Tasks' => $activities->count() - $completed,
-                'Daily_Activities_Summary' => $daily->map(fn ($day) => $day->record_date.': '.($day->payload['daily_summary'] ?? '')."\n".
-                    collect($byDay->get($day->external_id))->map(fn ($entry) => $entry->payload['task_name'].' ('.$entry->status.')')->implode('; '))->implode("\n"),
+                'Daily_Activities_Summary' => $daily->map(fn ($day) => $day->record_date.': '."\n".
+                    collect($byDay->get($day->external_id))->map(fn ($entry) => $entry->payload['task_name'].' ('.round(self::duration($entry->payload) / 60, 2).' h)')->implode('; '))->implode("\n"),
                 'Project_Wise_Summary' => collect($groups)->map(fn ($value, $label) => $label.': '.number_format($value / 60, 2, '.', '').' h')->implode("\n"),
-                'Blockers_Summary' => $daily->pluck('payload.challenges_and_blockers')->filter()->implode("\n"),
+                'Blockers_Summary' => '',
                 'Resubmission_Remarks' => $note,
             ];
         }
