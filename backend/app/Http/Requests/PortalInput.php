@@ -34,7 +34,7 @@ class PortalInput
             ],
             'activities' => [
                 'eod_submission' => "$required|$id", 'project' => "$required|$id",
-                'task_name' => "$required|string|max:255", 'activity_description' => $long,
+                'task_name' => "$required|string|max:255", 'activity_description' => "$required|string|max:16000",
                 'activity_type' => Rule::in(['Training', 'Support', 'Meeting', 'Documentation', 'Development', 'Research', 'Testing', 'Other']),
                 'duration' => "$required|numeric|gt:0|max:1440",
                 'priority' => Rule::in(['High', 'Low', 'Medium']),

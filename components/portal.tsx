@@ -58,6 +58,8 @@ export default function Portal(){
  if(m==='projects'){if(!/^[A-Za-z0-9_-]{1,80}$/.test(String(payload.project_code||'').trim()))throw new Error('Project code: use letters, numbers, hyphens or underscores');payload.project_code=payload.project_code.trim();payload.project_name=String(payload.project_name).trim();if(!payload.project_name)throw new Error('Project name required');}setBusy(true);
  const record=r?Object.fromEntries(Object.entries(payload).filter(([k,v])=>{const f=fields[m].find(f=>f.key===k);const old=r[k];const previous=f?.multi?(Array.isArray(old)?old:[old]).filter(Boolean).map(lookupId):f?.lookup?lookupId(old):f?.type==='date'?dateKey(old):f?.type==='name'?display(old):f?.type==='time'?String(old??'').slice(0,5):old??'';return JSON.stringify(v)!==JSON.stringify(previous)})):payload;
  if(m!=='eod'&&r&&!Object.keys(record).length){setEdit(null);notify('No changes to save.');return;}
+ if(m==='eod'&&draft.tasks.some((t:TaskRow)=>!t.activity_description?.trim()))throw new Error('Enter a description for every task.');
+ if(m==='activities'&&!payload.activity_description?.trim())throw new Error('Description is required.');
  if(m==='eod'&&draft.tasks.reduce((n:number,t:TaskRow)=>n+Number(t.hours),0)>24.00000001)throw new Error('Daily hours cannot exceed 24');
  const submit=(ev.nativeEvent as SubmitEvent).submitter?.getAttribute('value')==='submit';
  const daily=m==='eod'?{removed:draft.removed,submit,tasks:draft.tasks.map((t:TaskRow)=>({
@@ -133,8 +135,8 @@ function DailyTasks({draft,projects,change}:{
        placeholder="2.5" value={task.hours} onChange={e=>update(i,{hours:e.target.value})}/></label>
      <button type="button" className="icon-btn" aria-label={'Remove task '+(i+1)} disabled={tasks.length===1}
        onClick={()=>change({...draft,tasks:tasks.filter((_,j)=>j!==i),removed:task.id?[...draft.removed,task.id]:draft.removed})}><X size={17}/></button>
-     <label className="task-description">Description (optional)
-       <textarea rows={2} maxLength={16000} placeholder="Add details about this task"
+     <label className="task-description">Description *
+       <textarea required rows={2} maxLength={16000} placeholder="Add details about this task"
          value={task.activity_description??''} onChange={e=>update(i,{activity_description:e.target.value})}/>
      </label>
    </div>)}

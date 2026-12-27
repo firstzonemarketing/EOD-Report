@@ -286,6 +286,7 @@ class Portal
                 $this->own($actor, $parent->owner);
                 $this->unlocked($parent->owner, $parent->record_date, $parent->payload);
                 $this->assigned(self::lookup($row['project']), $parent->owner);
+                abort_if(blank($row['activity_description'] ?? null), 422, 'Task description is required.');
                 $row['duration'] = self::duration($row);
                 unset($row['start_time'], $row['end_time']);
                 break;
@@ -353,7 +354,7 @@ class Portal
             'tasks.*' => 'array:id,project,task_name,activity_description,duration',
             'tasks.*.id' => 'sometimes|required|string|distinct:strict',
             'tasks.*.task_name' => 'required|string|max:255',
-            'tasks.*.activity_description' => 'nullable|string|max:16000',
+            'tasks.*.activity_description' => 'required|string|max:16000',
             'tasks.*.project' => 'required|string',
             'tasks.*.duration' => 'required|numeric|gt:0|max:1440',
             'removed' => 'sometimes|array|list',

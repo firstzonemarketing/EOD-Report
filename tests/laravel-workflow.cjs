@@ -74,7 +74,7 @@ async function main() {
   const eod = await create(employee, 'eod', {reporting_date: '2026-11-30', project_lookup: project});
   await write(employee, 'eod/'+eod, 'PATCH', {record: {reporting_date: '2026-11-30'}});
   await write(employee, 'eod/'+eod, 'PATCH', {transition: 'submit'}, 422);
-  const details = {eod_submission: eod, project, task_name: 'Report implementation', duration: 60, task_status: 'Completed'};
+  const details = {eod_submission: eod, project, task_name: 'Report implementation', activity_description: 'Implemented the report view', duration: 60, task_status: 'Completed'};
   const activity = await create(employee, 'activities', details);
   const tempActivity = await create(employee, 'activities', {...details, duration: 150});
   await write(employee, 'activities/'+tempActivity, 'DELETE');

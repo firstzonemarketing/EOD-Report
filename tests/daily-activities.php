@@ -16,13 +16,22 @@ $record = ['reporting_date'=>'2026-11-30','employee_name'=>'emp'];
 $save = fn ($tasks,$id=null,$removed=[]) => $p->transaction(fn () => $p->mutate($actor,'eod',$id,$id?'PATCH':'POST',
     ['tasks'=>$tasks,'record'=>$record,'removed'=>$removed,'submit'=>true]));
 $task = ['project'=>'proj','task_name'=>'Review','duration'=>60];
+foreach ([$task, $task + ['activity_description'=>'   ']] as $invalid) {
+    try {
+        $save([$invalid]);
+        throw new Exception('Expected description rejection');
+    } catch (Illuminate\Validation\ValidationException $error) {
+        if (!isset($error->errors()['tasks.0.activity_description']) || $p->records('eod')->exists()) throw $error;
+    }
+}
+$task['activity_description'] = 'Checked requirements';
 try {
     $save([$task,array_replace($task,['duration'=>1440])]);
     throw new Exception('Expected rejection');
 } catch (HttpException $error) {
     if ($error->getStatusCode()!==422 || $p->records('eod')->exists() || $p->records('activities')->exists()) throw $error;
 }
-$id = $save([$task + ['activity_description'=>'Checked requirements'],array_replace($task,['duration'=>150,'task_name'=>'Testing'])]);
+$id = $save([$task,array_replace($task,['duration'=>150,'task_name'=>'Testing'])]);
 $day = $p->record('eod',$id);
 if ($day->status!=='Submitted' || $day->payload['total_working_hours']!=3.5) throw new Exception('Incorrect day');
 $ids = $p->records('activities')->orderBy('id')->pluck('external_id')->all();
